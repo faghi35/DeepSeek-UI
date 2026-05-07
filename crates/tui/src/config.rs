@@ -671,6 +671,58 @@ pub struct SubagentsConfig {
     pub max_concurrent: Option<usize>,
 }
 
+/// Vision model configuration for dedicated image and visual processing.
+/// This model runs in subagent mode with independent session management.
+#[derive(Debug, Clone, Deserialize)]
+pub struct VisionModelConfig {
+    /// Model identifier (e.g., "gemini-3.1-flash-lite-preview", "claude-3-opus-20240229")
+    pub model: String,
+    /// API provider for the vision model. If not specified, inherits from main config.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// API key for the vision model. If not specified, inherits from main config.
+    #[serde(default)]
+    pub api_key: Option<String>,
+    /// Base URL for the vision model API. If not specified, inherits from main config.
+    #[serde(default)]
+    pub base_url: Option<String>,
+    /// Maximum tokens for vision model responses
+    #[serde(default = "default_vision_max_tokens")]
+    pub max_tokens: u32,
+    /// Temperature for vision model (0.0 - 2.0)
+    #[serde(default = "default_vision_temperature")]
+    pub temperature: f32,
+    /// Timeout for vision model requests in seconds
+    #[serde(default = "default_vision_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+fn default_vision_max_tokens() -> u32 {
+    4096
+}
+
+fn default_vision_temperature() -> f32 {
+    0.7
+}
+
+fn default_vision_timeout_secs() -> u64 {
+    120
+}
+
+impl Default for VisionModelConfig {
+    fn default() -> Self {
+        Self {
+            model: "gemini-3.1-flash-lite-preview".to_string(),
+            provider: None,
+            api_key: None,
+            base_url: None,
+            max_tokens: default_vision_max_tokens(),
+            temperature: default_vision_temperature(),
+            timeout_secs: default_vision_timeout_secs(),
+        }
+    }
+}
+
 /// Per-model context tuning.
 #[derive(Debug, Clone, Deserialize)]
 pub struct PerModelContextConfig {
@@ -781,6 +833,12 @@ pub struct Config {
     /// Sub-agent model overrides.
     #[serde(default)]
     pub subagents: Option<SubagentsConfig>,
+
+    /// Vision model configuration for image and visual processing tasks.
+    /// When configured, all image-related operations will use this dedicated
+    /// vision model with independent session management (subagent mode).
+    #[serde(default)]
+    pub vision_model: Option<VisionModelConfig>,
 
     /// Runtime API server tuning (`deepseek serve --http`). Currently only
     /// hosts the CORS allow-list extension (whalescale#255 / #561). When the
@@ -1463,6 +1521,42 @@ impl Config {
         }
 
         overrides
+    }
+
+    /// Return the configured vision model configuration, if any.
+    #[must_use]
+    pub fn vision_model_config(&self) -> Option<VisionModelConfig> {
+        self.vision_model.clone()
+    }
+
+    /// Check if vision model is enabled and properly configured.
+    #[must_use]
+    pub fn vision_model_enabled(&self) -> bool {
+        self.vision_model.is_some()
+    }
+
+    /// Resolve the effective vision model configuration with inherited values.
+    /// Inherits provider, api_key, and base_url from main config if not specified.
+    #[must_use]
+    pub fn resolve_vision_model_config(&self) -> Option<VisionModelConfig> {
+        let mut config = self.vision_model.clone()?;
+
+        // Inherit provider from main config if not specified
+        if config.provider.is_none() {
+            config.provider = self.provider.clone();
+        }
+
+        // Inherit API key from main config if not specified
+        if config.api_key.is_none() {
+            config.api_key = self.api_key.clone();
+        }
+
+        // Inherit base URL from main config if not specified
+        if config.base_url.is_none() {
+            config.base_url = self.base_url.clone();
+        }
+
+        Some(config)
     }
 
     /// Return the configured DeepSeek reasoning-effort tier, if any.
@@ -2303,6 +2397,7 @@ fn merge_config(base: Config, override_cfg: Config) -> Config {
             per_model: override_cfg.context.per_model.or(base.context.per_model),
         },
         subagents: override_cfg.subagents.or(base.subagents),
+        vision_model: override_cfg.vision_model.or(base.vision_model),
         strict_tool_mode: override_cfg.strict_tool_mode.or(base.strict_tool_mode),
         runtime_api: override_cfg.runtime_api.or(base.runtime_api),
         workshop: override_cfg.workshop.or(base.workshop),

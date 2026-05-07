@@ -557,6 +557,20 @@ impl ToolRegistryBuilder {
             .with_tool(Arc::new(WebRunTool))
     }
 
+    /// Include vision tools (image analysis, OCR, comparison, session management).
+    /// Only registered when `[vision_model]` is configured in config.toml.
+    #[must_use]
+    pub fn with_vision_tools(
+        self,
+        session_manager: std::sync::Arc<crate::vision::session::VisionSessionManager>,
+    ) -> Self {
+        use crate::vision::tools::{VisionAnalyzeTool, VisionOcrTool};
+        self.with_tool(std::sync::Arc::new(VisionAnalyzeTool::new(
+            session_manager.clone(),
+        )))
+        .with_tool(std::sync::Arc::new(VisionOcrTool::new(session_manager)))
+    }
+
     /// Previously registered the OpenAI-style `multi_tool_use.parallel`
     /// meta-tool. DeepSeek-V4 has native parallel tool calls (multiple
     /// `tool_calls` entries in one assistant turn) and the meta-tool name

@@ -530,6 +530,13 @@ fn handle_memory_quick_add(app: &mut App, input: &str, config: &Config) {
 }
 
 fn build_engine_config(app: &App, config: &Config) -> EngineConfig {
+    // 创建 vision session manager
+    let vision_session_manager = config.resolve_vision_model_config().map(|vision_config| {
+        use crate::vision::client::VisionClientConfig;
+        use crate::vision::session::VisionSessionManager;
+        let client_config = VisionClientConfig::from(vision_config);
+        std::sync::Arc::new(VisionSessionManager::with_config(client_config))
+    });
     EngineConfig {
         model: app.model.clone(),
         workspace: app.workspace.clone(),
@@ -568,6 +575,8 @@ fn build_engine_config(app: &App, config: &Config) -> EngineConfig {
         subagent_model_overrides: config.subagent_model_overrides(),
         memory_enabled: config.memory_enabled(),
         memory_path: config.memory_path(),
+        vision_model_enabled: config.vision_model_enabled(),
+        vision_session_manager,
         strict_tool_mode: config.strict_tool_mode.unwrap_or(false),
         goal_objective: app.goal.goal_objective.clone(),
         locale_tag: app.ui_locale.tag().to_string(),
@@ -4418,7 +4427,7 @@ async fn apply_command_result(
             AppAction::OpenConfigEditor(mode) => match mode {
                 ConfigUiMode::Native => {
                     if app.view_stack.top_kind() != Some(ModalKind::Config) {
-                        app.view_stack.push(ConfigView::new_for_app(app));
+                        app.view_stack.push(ConfigView::new_for_app(app, config));
                     }
                 }
                 ConfigUiMode::Tui => {
@@ -4481,7 +4490,7 @@ async fn apply_command_result(
             },
             AppAction::OpenConfigView => {
                 if app.view_stack.top_kind() != Some(ModalKind::Config) {
-                    app.view_stack.push(ConfigView::new_for_app(app));
+                    app.view_stack.push(ConfigView::new_for_app(app, config));
                 }
             }
             AppAction::OpenModelPicker => {
@@ -5580,7 +5589,7 @@ async fn handle_view_events(
 
                 if app.view_stack.top_kind() == Some(ModalKind::Config) {
                     app.view_stack.pop();
-                    app.view_stack.push(ConfigView::new_for_app(app));
+                    app.view_stack.push(ConfigView::new_for_app(app, config));
                 }
             }
             ViewEvent::StatusItemsUpdated { items, final_save } => {

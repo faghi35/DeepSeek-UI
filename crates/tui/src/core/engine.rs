@@ -142,6 +142,9 @@ pub struct EngineConfig {
     /// Path to the user memory file (#489). Always populated; only
     /// consulted when `memory_enabled` is `true`.
     pub memory_path: PathBuf,
+    pub vision_model_enabled: bool,
+    pub vision_session_manager:
+        Option<std::sync::Arc<crate::vision::session::VisionSessionManager>>,
     pub goal_objective: Option<String>,
     /// Resolved BCP-47 locale tag (e.g. `"en"`, `"zh-Hans"`, `"ja"`)
     /// for the `## Environment` block in the system prompt. The
@@ -182,6 +185,8 @@ impl Default for EngineConfig {
             subagent_model_overrides: HashMap::new(),
             memory_enabled: false,
             memory_path: PathBuf::from("./memory.md"),
+            vision_model_enabled: false,
+            vision_session_manager: None,
             strict_tool_mode: false,
             goal_objective: None,
             locale_tag: "en".to_string(),
@@ -425,6 +430,7 @@ impl Engine {
             config.notes_path.clone(),
             config.mcp_config_path.clone(),
         );
+
         // Set up stable system prompt with project context (default to agent mode).
         // Per-turn working-set metadata is injected into the latest user
         // message at request time so file churn does not rewrite this prefix.
